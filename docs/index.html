@@ -1,0 +1,1004 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>사진 위치 지도 (카카오맵)</title>
+<style>
+  html, body, #map { height: 100%; margin: 0; }
+  #map, #map * { -webkit-user-select: none; -moz-user-select: none; -ms-user-select: none; user-select: none; -webkit-user-drag: none; }   /* 지도 위 지번·핀 글자는 드래그로 선택되지 않게 */
+  body { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; }
+  .box { position: absolute; z-index: 1000; background: rgba(255,255,255,.95); border-radius: 6px; box-shadow: 0 1px 5px rgba(0,0,0,.4); font-size: 12px; line-height: 1.6; padding: 6px 8px; }
+  #nm { left: 10px; top: 10px; max-width: 250px; max-height: 70%; overflow: auto; }
+  #lay { right: 10px; top: 10px; }
+  #info { left: 10px; bottom: 24px; max-width: 40vw; font-size: 13px; line-height: 1.5; padding: 8px 12px; word-break: break-all; }
+  #detail { user-select: text; -webkit-user-select: text; cursor: auto; right: 10px; top: 120px; width: 300px; max-height: calc(100% - 260px); overflow: auto; display: none; font-size: 13px; padding: 8px 10px; }
+  #err { left: 50%; top: 30%; transform: translateX(-50%); width: 420px; max-width: 90vw; display: none; font-size: 14px; padding: 12px 16px; }
+  #err code { background: #eee; padding: 1px 4px; }
+  .pop b { display: block; margin-bottom: 2px; word-break: break-all; }
+  .pop a { margin-right: 8px; }
+  .jb { padding-bottom: 12px; pointer-events: none; }
+  .jb span { display: block; white-space: nowrap; background: rgba(255,255,255,.9); border: 1px solid #999; border-radius: 3px; padding: 0 4px; font-size: 11px; font-weight: bold; color: #222; }
+  .jb i { font-weight: normal; color: #c62828; }
+  .pin { box-sizing: border-box; border: 1.5px solid #fff; border-radius: 50%; color: #fff; font-size: 9px; font-weight: bold; display: flex; align-items: center; justify-content: center; opacity: .92; cursor: pointer; box-shadow: 0 0 2px rgba(0,0,0,.4); }
+  .ring { width: 28px; height: 28px; box-sizing: border-box; border: 3px solid #ffb300; border-radius: 50%; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div id="nm" class="box">
+  <div id="nm_t"></div>
+  <label><input type="checkbox" id="nm_only"> 이름 없는 사진만 보기</label><br>
+  <button type="button" id="nm_prev">◀ 이전</button> <button type="button" id="nm_next">다음 ▶</button> <span id="nm_pos"></span>
+  <details style="margin-top:4px"><summary style="cursor:pointer">목록</summary><div id="nm_list" style="max-height:160px;overflow:auto"></div></details>
+  <div id="nr_box" style="display:none;margin-top:6px;padding-top:6px;border-top:1px solid #ccc">
+    <div id="nr_t"></div>
+    <label><input type="checkbox" id="nr_only"> 가까운 지번 사진만 보기</label><br>
+    <button type="button" id="nr_prev">◀ 이전</button> <button type="button" id="nr_next">다음 ▶</button> <span id="nr_pos"></span>
+    <details style="margin-top:4px"><summary style="cursor:pointer">목록 (이름의 지번 → 표시한 지번)</summary><div id="nr_list" style="max-height:160px;overflow:auto"></div></details>
+  </div>
+  <details id="up_box" style="display:none;margin-top:6px;padding-top:6px;border-top:1px solid #ccc"><summary id="up_t" style="cursor:pointer;color:#c62828"></summary><div id="up_list" style="max-height:200px;overflow:auto"></div></details>
+</div>
+
+<div id="lay" class="box">
+  <label><input type="radio" name="mt" value="road" checked> 일반 지도</label>
+  <label><input type="radio" name="mt" value="sky"> 스카이뷰(위성)</label><br>
+  <label><input type="checkbox" id="ly_dist"> 지적편집도 (필지 경계)</label><br>
+  <label><input type="checkbox" id="ly_lab" checked> 지번 표시</label>
+  <label><input type="checkbox" id="ly_ph" checked> 사진 위치</label>
+</div>
+
+<div id="detail" class="box"></div>
+<div id="info" class="box"></div>
+<div id="err" class="box"></div>
+
+<script>
+var D = {"token":"","skipped":0,"unplaced":[],"photos":[{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_151813.jpg","t":"2026-12-18 15:18","n":"1813.jpg","j":"623-6","lo":127.614853,"k":1,"ua":"","la":35.4649,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 상우리 623-6"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_151832.jpg","t":"2026-12-18 15:18","n":"1832.jpg","j":"623-6","lo":127.61489,"k":1,"ua":"","la":35.464903,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 상우리 623-6"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_151904.jpg","t":"2026-12-18 15:19","n":"1904.jpg","j":"623-6","lo":127.61489,"k":1,"ua":"","la":35.464903,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 상우리 623-6"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_151932.jpg","t":"2026-12-18 15:19","n":"1932.jpg","j":"623-6","lo":127.615116,"k":1,"ua":"","la":35.464908,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 상우리 623-6"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_152112.jpg","t":"2026-12-18 15:21","n":"2112.jpg","j":"620","lo":127.614519,"k":1,"ua":"","la":35.46548,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 상우리 620"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_152137.jpg","t":"2026-12-18 15:21","n":"2137.jpg","j":"616","lo":127.61458,"k":1,"ua":"","la":35.465716,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 상우리 616"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_152208.jpg","t":"2026-12-18 15:22","n":"2208.jpg","j":"616","lo":127.61458,"k":1,"ua":"","la":35.465716,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 상우리 616"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_152300.jpg","t":"2026-12-18 15:22","n":"2300.jpg","j":"617","lo":127.614615,"k":1,"ua":"","la":35.465938,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 상우리 617"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_152324.jpg","t":"2026-12-18 15:23","n":"2324.jpg","j":"620","lo":127.614689,"k":1,"ua":"","la":35.466126,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 상우리 620"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_152713.jpg","t":"2026-12-18 15:27","n":"2713.jpg","j":"729","lo":127.614509,"k":1,"ua":"","la":35.464438,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 상우리 729"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_152751.jpg","t":"2026-12-18 15:27","n":"2751.jpg","j":"729","lo":127.614509,"k":1,"ua":"","la":35.464438,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 상우리 729"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_152908.jpg","t":"2026-12-18 15:29","n":"2908.jpg","j":"543-3","lo":127.611218,"k":1,"ua":"","la":35.463462,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 상우리 543-3"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_152919.jpg","t":"2026-12-18 15:29","n":"2919.jpg","j":"543-3","lo":127.611218,"k":1,"ua":"","la":35.463462,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 상우리 543-3"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_152926.jpg","t":"2026-12-18 15:29","n":"2926.jpg","j":"543-3","lo":127.611218,"k":1,"ua":"","la":35.463462,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 상우리 543-3"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_152945.jpg","t":"2026-12-18 15:29","n":"2945.jpg","j":"543-3","lo":127.611218,"k":1,"ua":"","la":35.463462,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 상우리 543-3"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_153100.jpg","t":"2026-12-18 15:31","n":"3100.jpg","j":"737","lo":127.611236,"k":1,"ua":"","la":35.462525,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 상우리 737"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_153104.jpg","t":"2026-12-18 15:31","n":"3104.jpg","j":"737","lo":127.611235,"k":1,"ua":"","la":35.462527,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 상우리 737"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_153118.jpg","t":"2026-12-18 15:31","n":"3118.jpg","j":"737","lo":127.611235,"k":1,"ua":"","la":35.462527,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 상우리 737"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_153126.jpg","t":"2026-12-18 15:31","n":"3126.jpg","j":"737","lo":127.611235,"k":1,"ua":"","la":35.462527,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 상우리 737"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_153214.jpg","t":"2026-12-18 15:32","n":"3214.jpg","j":"737","lo":127.611169,"k":1,"ua":"","la":35.461573,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 상우리 737"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_153222.jpg","t":"2026-12-18 15:32","n":"3222.jpg","j":"737","lo":127.611169,"k":1,"ua":"","la":35.461573,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 상우리 737"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_153234.jpg","t":"2026-12-18 15:32","n":"3234.jpg","j":"737","lo":127.611175,"k":1,"ua":"","la":35.461549,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 상우리 737"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_153248.jpg","t":"2026-12-18 15:32","n":"3248.jpg","j":"737","lo":127.611175,"k":1,"ua":"","la":35.461549,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 상우리 737"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_153311.jpg","t":"2026-12-18 15:33","n":"3311.jpg","j":"740","lo":127.61144,"k":1,"ua":"","la":35.461554,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 상우리 740"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_153321.jpg","t":"2026-12-18 15:33","n":"3321.jpg","j":"740","lo":127.61144,"k":1,"ua":"","la":35.461554,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 상우리 740"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_153327.jpg","t":"2026-12-18 15:33","n":"3327.jpg","j":"740","lo":127.61144,"k":1,"ua":"","la":35.461554,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 상우리 740"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_153352.jpg","t":"2026-12-18 15:33","n":"3352.jpg","j":"740","lo":127.61144,"k":1,"ua":"","la":35.461554,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 상우리 740"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_153423.jpg","t":"2026-12-18 15:34","n":"3423.jpg","j":"740","lo":127.61197,"k":1,"ua":"","la":35.46152,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 상우리 740"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_153429.jpg","t":"2026-12-18 15:34","n":"3429.jpg","j":"740","lo":127.61197,"k":1,"ua":"","la":35.46152,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 상우리 740"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_153445.jpg","t":"2026-12-18 15:34","n":"3445.jpg","j":"740","lo":127.61197,"k":1,"ua":"","la":35.46152,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 상우리 740"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_153510.jpg","t":"2026-12-18 15:35","n":"3510.jpg","j":"738","lo":127.612484,"k":1,"ua":"","la":35.461523,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 상우리 738"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_153545.jpg","t":"2026-12-18 15:35","n":"3545.jpg","j":"740","lo":127.612966,"k":1,"ua":"","la":35.461476,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 상우리 740"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_153600.jpg","t":"2026-12-18 15:36","n":"3600.jpg","j":"740","lo":127.612967,"k":1,"ua":"","la":35.461479,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 상우리 740"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_153921.jpg","t":"2026-12-18 15:39","n":"3921.jpg","j":"454-6","lo":127.610112,"k":1,"ua":"","la":35.458693,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 상우리 454-6"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_153933.jpg","t":"2026-12-18 15:39","n":"3933.jpg","j":"454-6","lo":127.610112,"k":1,"ua":"","la":35.458693,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 상우리 454-6"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_154005.jpg","t":"2026-12-18 15:40","n":"4005.jpg","j":"454-6","lo":127.610112,"k":1,"ua":"","la":35.458693,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 상우리 454-6"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_154320.jpg","t":"2026-12-18 15:43","n":"4320.jpg","j":"649","lo":127.601744,"k":1,"ua":"","la":35.458108,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 인월리 649"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_154344.jpg","t":"2026-12-18 15:43","n":"4344.jpg","j":"649","lo":127.601744,"k":1,"ua":"","la":35.458108,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 인월리 649"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_154520.jpg","t":"2026-12-18 15:45","n":"4520.jpg","j":"745","lo":127.602258,"k":1,"ua":"","la":35.456172,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 인월리 745"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_154543.jpg","t":"2026-12-18 15:45","n":"4543.jpg","j":"745","lo":127.602261,"k":1,"ua":"","la":35.456172,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 인월리 745"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_154619.jpg","t":"2026-12-18 15:46","n":"4619.jpg","j":"745","lo":127.602603,"k":1,"ua":"","la":35.456151,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 인월리 745"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_154637.jpg","t":"2026-12-18 15:46","n":"4637.jpg","j":"745","lo":127.602598,"k":1,"ua":"","la":35.456154,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 인월리 745"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_154659.jpg","t":"2026-12-18 15:46","n":"4659.jpg","j":"745","lo":127.602598,"k":1,"ua":"","la":35.456154,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 인월리 745"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_154707.jpg","t":"2026-12-18 15:47","n":"4707.jpg","j":"745","lo":127.602598,"k":1,"ua":"","la":35.456154,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 인월리 745"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_154725.jpg","t":"2026-12-18 15:47","n":"4725.jpg","j":"745","lo":127.603503,"k":1,"ua":"","la":35.456077,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 인월리 745"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_154731.jpg","t":"2026-12-18 15:47","n":"4731.jpg","j":"745","lo":127.603503,"k":1,"ua":"","la":35.456077,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 인월리 745"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_154746.jpg","t":"2026-12-18 15:47","n":"4746.jpg","j":"745","lo":127.603503,"k":1,"ua":"","la":35.456077,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 인월리 745"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_154806.jpg","t":"2026-12-18 15:48","n":"4806.jpg","j":"745","lo":127.604488,"k":1,"ua":"","la":35.456035,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 인월리 745"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_154818.jpg","t":"2026-12-18 15:48","n":"4818.jpg","j":"745","lo":127.604488,"k":1,"ua":"","la":35.456035,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 인월리 745"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_154838.jpg","t":"2026-12-18 15:48","n":"4838.jpg","j":"747","lo":127.605359,"k":1,"ua":"","la":35.455994,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 인월리 747"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_154855.jpg","t":"2026-12-18 15:48","n":"4855.jpg","j":"747","lo":127.605359,"k":1,"ua":"","la":35.455994,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 인월리 747"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_154915.jpg","t":"2026-12-18 15:49","n":"4915.jpg","j":"747","lo":127.606209,"k":1,"ua":"","la":35.455927,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 인월리 747"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_154933.jpg","t":"2026-12-18 15:49","n":"4933.jpg","j":"747","lo":127.606207,"k":1,"ua":"","la":35.455956,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 인월리 747"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_154953.jpg","t":"2026-12-18 15:49","n":"4953.jpg","j":"746","lo":127.606206,"k":1,"ua":"","la":35.455957,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 인월리 746"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_155023.jpg","t":"2026-12-18 15:50","n":"5023.jpg","j":"747","lo":127.607052,"k":1,"ua":"","la":35.455891,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 인월리 747"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_155151.jpg","t":"2026-12-18 15:51","n":"5151.jpg","j":"758","lo":127.606474,"k":1,"ua":"","la":35.453931,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 인월리 758"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_155206.jpg","t":"2026-12-18 15:52","n":"5206.jpg","j":"758","lo":127.60638,"k":1,"ua":"","la":35.453937,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 인월리 758"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_155211.jpg","t":"2026-12-18 15:52","n":"5211.jpg","j":"758","lo":127.60638,"k":1,"ua":"","la":35.453937,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 인월리 758"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_155225.jpg","t":"2026-12-18 15:52","n":"5225.jpg","j":"758","lo":127.60638,"k":1,"ua":"","la":35.453937,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 인월리 758"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_155300.jpg","t":"2026-12-18 15:53","n":"5300.jpg","j":"755","lo":127.604296,"k":1,"ua":"","la":35.45409,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 인월리 755"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_155314.jpg","t":"2026-12-18 15:53","n":"5314.jpg","j":"754","lo":127.603897,"k":1,"ua":"","la":35.454115,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 인월리 754"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_155335.jpg","t":"2026-12-18 15:53","n":"5335.jpg","j":"755","lo":127.603133,"k":1,"ua":"","la":35.454123,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 인월리 755"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_155404.jpg","t":"2026-12-18 15:54","n":"5404.jpg","j":"92-1","lo":127.602695,"k":1,"ua":"","la":35.45411,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 인월리 92-1"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_160022.jpg","t":"2026-12-18 16:00","n":"0022.jpg","j":"1096","lo":127.591811,"k":1,"ua":"","la":35.461118,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 서무리 1096"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_160051.jpg","t":"2026-12-18 16:00","n":"0051.jpg","j":"1093","lo":127.591378,"k":1,"ua":"","la":35.461911,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 서무리 1093"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_160106.jpg","t":"2026-12-18 16:01","n":"0106.jpg","j":"1093","lo":127.591378,"k":1,"ua":"","la":35.461911,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 서무리 1093"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_160135.jpg","t":"2026-12-18 16:01","n":"0135.jpg","j":"1094","lo":127.591096,"k":1,"ua":"","la":35.462631,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 서무리 1094"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_160148.jpg","t":"2026-12-18 16:01","n":"0148.jpg","j":"1094","lo":127.591096,"k":1,"ua":"","la":35.462631,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 서무리 1094"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_160349.jpg","t":"2026-12-18 16:03","n":"0349.jpg","j":"830-5","lo":127.595323,"k":1,"ua":"","la":35.465366,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 서무리 830-5"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_160415.jpg","t":"2026-12-18 16:04","n":"0415.jpg","j":"830-5","lo":127.595318,"k":1,"ua":"","la":35.46537,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 서무리 830-5"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_160426.jpg","t":"2026-12-18 16:04","n":"0426.jpg","j":"830-5","lo":127.595318,"k":1,"ua":"","la":35.46537,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 서무리 830-5"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_160507.jpg","t":"2026-12-18 16:05","n":"0507.jpg","j":"1076","lo":127.595683,"k":1,"ua":"","la":35.467236,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 서무리 1076"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_160523.jpg","t":"2026-12-18 16:05","n":"0523.jpg","j":"1076","lo":127.595694,"k":1,"ua":"","la":35.467257,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 서무리 1076"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_161100.jpg","t":"2026-12-18 16:11","n":"1100.jpg","j":"1061","lo":127.590493,"k":1,"ua":"","la":35.471534,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 서무리 1061"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_161140.jpg","t":"2026-12-18 16:11","n":"1140.jpg","j":"1061","lo":127.590338,"k":1,"ua":"","la":35.47135,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 서무리 1061"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_161207.jpg","t":"2026-12-18 16:12","n":"1207.jpg","j":"1036-5","lo":127.591863,"k":1,"ua":"","la":35.472082,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 서무리 1036-5"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261218_161929.jpg","t":"2026-12-18 16:19","n":"1929.jpg","j":"656-5","lo":127.60151,"k":1,"ua":"","la":35.466776,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 서무리 656-5"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_100033.jpg","t":"2026-12-20 10:00","n":"0033.jpg","j":"380-3","lo":127.602885,"k":1,"ua":"","la":35.472216,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 취암리 380-3"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_100052.jpg","t":"2026-12-20 10:00","n":"0052.jpg","j":"380-3","lo":127.602885,"k":1,"ua":"","la":35.472216,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 취암리 380-3"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_100203.jpg","t":"2026-12-20 10:02","n":"0203.jpg","j":"380-5","lo":127.602738,"k":1,"ua":"","la":35.472796,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 취암리 380-5"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_100217.jpg","t":"2026-12-20 10:02","n":"0217.jpg","j":"380-5","lo":127.602723,"k":1,"ua":"","la":35.472811,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 취암리 380-5"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_100315.jpg","t":"2026-12-20 10:03","n":"0315.jpg","j":"608-6","lo":127.601906,"k":1,"ua":"","la":35.473714,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 취암리 608-6"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_100336.jpg","t":"2026-12-20 10:03","n":"0336.jpg","j":"608-6","lo":127.601906,"k":1,"ua":"","la":35.473714,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 취암리 608-6"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_100416.jpg","t":"2026-12-20 10:04","n":"0416.jpg","j":"635","lo":127.601001,"k":1,"ua":"","la":35.473927,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 취암리 635"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_100522.jpg","t":"2026-12-20 10:05","n":"0522.jpg","j":"629","lo":127.600969,"k":1,"ua":"","la":35.475542,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 취암리 629"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_100534.jpg","t":"2026-12-20 10:05","n":"0534.jpg","j":"629","lo":127.600969,"k":1,"ua":"","la":35.475542,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 취암리 629"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_100548.jpg","t":"2026-12-20 10:05","n":"0548.jpg","j":"629","lo":127.600969,"k":1,"ua":"","la":35.475542,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 취암리 629"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_100552.jpg","t":"2026-12-20 10:05","n":"0552.jpg","j":"629","lo":127.600969,"k":1,"ua":"","la":35.475542,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 취암리 629"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_101028.jpg","t":"2026-12-20 10:10","n":"1028.jpg","j":"612","lo":127.604398,"k":1,"ua":"","la":35.480747,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 취암리 612"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_101036.jpg","t":"2026-12-20 10:10","n":"1036.jpg","j":"612","lo":127.604398,"k":1,"ua":"","la":35.480747,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 취암리 612"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_101050.jpg","t":"2026-12-20 10:10","n":"1050.jpg","j":"612","lo":127.604398,"k":1,"ua":"","la":35.480747,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 취암리 612"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_101056.jpg","t":"2026-12-20 10:10","n":"1056.jpg","j":"612","lo":127.604398,"k":1,"ua":"","la":35.480747,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 취암리 612"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_101213.jpg","t":"2026-12-20 10:12","n":"1213.jpg","j":"772-1","lo":127.60296,"k":1,"ua":"","la":35.483852,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 자래리 772-1"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_101251.jpg","t":"2026-12-20 10:12","n":"1251.jpg","j":"768","lo":127.604424,"k":1,"ua":"","la":35.484638,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 자래리 768"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_101302.jpg","t":"2026-12-20 10:13","n":"1302.jpg","j":"768","lo":127.604421,"k":1,"ua":"","la":35.484639,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 자래리 768"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_101317.jpg","t":"2026-12-20 10:13","n":"1317.jpg","j":"768","lo":127.604421,"k":1,"ua":"","la":35.484639,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 자래리 768"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_101338.jpg","t":"2026-12-20 10:13","n":"1338.jpg","j":"768","lo":127.604421,"k":1,"ua":"","la":35.484639,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 자래리 768"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_101352.jpg","t":"2026-12-20 10:13","n":"1352.jpg","j":"768","lo":127.606069,"k":1,"ua":"","la":35.484498,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 자래리 768"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_101405.jpg","t":"2026-12-20 10:14","n":"1405.jpg","j":"768","lo":127.606069,"k":1,"ua":"","la":35.484498,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 자래리 768"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_101522.jpg","t":"2026-12-20 10:15","n":"1522.jpg","j":"734-12","lo":127.610897,"k":1,"ua":"","la":35.484062,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 자래리 734-12"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_101535.jpg","t":"2026-12-20 10:15","n":"1535.jpg","j":"771","lo":127.611136,"k":1,"ua":"","la":35.484141,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 자래리 771"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_101632.jpg","t":"2026-12-20 10:16","n":"1632.jpg","j":"136-3","lo":127.612896,"k":1,"ua":"","la":35.484565,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 자래리 136-3"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_101645.jpg","t":"2026-12-20 10:16","n":"1645.jpg","j":"130-5","lo":127.614109,"k":1,"ua":"","la":35.484159,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 자래리 130-5"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_101657.jpg","t":"2026-12-20 10:16","n":"1657.jpg","j":"130-5","lo":127.614475,"k":1,"ua":"","la":35.484129,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 자래리 130-5"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_101708.jpg","t":"2026-12-20 10:17","n":"1708.jpg","j":"708","lo":127.614734,"k":1,"ua":"","la":35.484075,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 자래리 708"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_101803.jpg","t":"2026-12-20 10:18","n":"1803.jpg","j":"708","lo":127.6161,"k":1,"ua":"","la":35.483831,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 자래리 708"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_101940.jpg","t":"2026-12-20 10:19","n":"1940.jpg","j":"70-3","lo":127.617497,"k":1,"ua":"","la":35.485787,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 자래리 70-3"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_101953.jpg","t":"2026-12-20 10:19","n":"1953.jpg","j":"70-3","lo":127.617497,"k":1,"ua":"","la":35.485787,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 자래리 70-3"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_102320.jpg","t":"2026-12-20 10:23","n":"2320.jpg","j":"930","lo":127.616532,"k":1,"ua":"","la":35.491727,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 건지리 930"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_102350.jpg","t":"2026-12-20 10:23","n":"2350.jpg","j":"1038","lo":127.616147,"k":1,"ua":"","la":35.491717,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 건지리 1038"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_102407.jpg","t":"2026-12-20 10:24","n":"2407.jpg","j":"1038","lo":127.616147,"k":1,"ua":"","la":35.491717,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 건지리 1038"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_102430.jpg","t":"2026-12-20 10:24","n":"2430.jpg","j":"919-12","lo":127.616597,"k":1,"ua":"","la":35.491837,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 건지리 919-12"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_102506.jpg","t":"2026-12-20 10:25","n":"2506.jpg","j":"919-12","lo":127.616597,"k":1,"ua":"","la":35.491837,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 건지리 919-12"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_102529.jpg","t":"2026-12-20 10:25","n":"2529.jpg","j":"1035","lo":127.615754,"k":1,"ua":"","la":35.4918,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 건지리 1035"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_102534.jpg","t":"2026-12-20 10:25","n":"2534.jpg","j":"1035","lo":127.615754,"k":1,"ua":"","la":35.4918,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 건지리 1035"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_102713.jpg","t":"2026-12-20 10:27","n":"2713.jpg","j":"1033","lo":127.614137,"k":1,"ua":"","la":35.491657,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 건지리 1033"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_102723.jpg","t":"2026-12-20 10:27","n":"2723.jpg","j":"1033","lo":127.614137,"k":1,"ua":"","la":35.491657,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 건지리 1033"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_102734.jpg","t":"2026-12-20 10:27","n":"2734.jpg","j":"1033","lo":127.614137,"k":1,"ua":"","la":35.491657,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 건지리 1033"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_102850.jpg","t":"2026-12-20 10:28","n":"2850.jpg","j":"1023","lo":127.608951,"k":1,"ua":"","la":35.493041,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 건지리 1023"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_103020.jpg","t":"2026-12-20 10:30","n":"3020.jpg","j":"972-1","lo":127.608349,"k":1,"ua":"","la":35.495124,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 건지리 972-1"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_103032.jpg","t":"2026-12-20 10:30","n":"3032.jpg","j":"972-1","lo":127.608349,"k":1,"ua":"","la":35.495124,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 건지리 972-1"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_103045.jpg","t":"2026-12-20 10:30","n":"3045.jpg","j":"972-1","lo":127.608349,"k":1,"ua":"","la":35.495124,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 건지리 972-1"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_103105.jpg","t":"2026-12-20 10:31","n":"3105.jpg","j":"972-1","lo":127.608349,"k":1,"ua":"","la":35.495124,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 건지리 972-1"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_103114.jpg","t":"2026-12-20 10:31","n":"3114.jpg","j":"972-1","lo":127.608349,"k":1,"ua":"","la":35.495124,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 건지리 972-1"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_103132.jpg","t":"2026-12-20 10:31","n":"3132.jpg","j":"972-5","lo":127.609778,"k":1,"ua":"","la":35.495052,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 건지리 972-5"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_103144.jpg","t":"2026-12-20 10:31","n":"3144.jpg","j":"972-5","lo":127.60974,"k":1,"ua":"","la":35.495067,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 건지리 972-5"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_103210.jpg","t":"2026-12-20 10:32","n":"3210.jpg","j":"972-5","lo":127.60974,"k":1,"ua":"","la":35.495067,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 건지리 972-5"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_103503.jpg","t":"2026-12-20 10:35","n":"3503.jpg","j":"1007","lo":127.614608,"k":1,"ua":"","la":35.495517,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 건지리 1007"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_103511.jpg","t":"2026-12-20 10:35","n":"3511.jpg","j":"1007","lo":127.614609,"k":1,"ua":"","la":35.495516,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 건지리 1007"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_103743.jpg","t":"2026-12-20 10:37","n":"3743.jpg","j":"996","lo":127.614288,"k":1,"ua":"","la":35.500664,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 건지리 996"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_103937.jpg","t":"2026-12-20 10:39","n":"3937.jpg","j":"1151","lo":127.617924,"k":1,"ua":"","la":35.502202,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 유곡리 1151"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_104024.jpg","t":"2026-12-20 10:40","n":"4024.jpg","j":"1157","lo":127.620008,"k":1,"ua":"","la":35.502299,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 유곡리 1157"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_104059.jpg","t":"2026-12-20 10:40","n":"4059.jpg","j":"1153","lo":127.619999,"k":1,"ua":"","la":35.504153,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 유곡리 1153"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_104111.jpg","t":"2026-12-20 10:41","n":"4111.jpg","j":"1153","lo":127.61998,"k":1,"ua":"","la":35.504250999999996,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 유곡리 1153"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_104134.jpg","t":"2026-12-20 10:41","n":"4134.jpg","j":"1153","lo":127.619941,"k":1,"ua":"","la":35.50441,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 유곡리 1153"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_104157.jpg","t":"2026-12-20 10:41","n":"4157.jpg","j":"1152","lo":127.619913,"k":1,"ua":"","la":35.504537,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 유곡리 1152"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_104203.jpg","t":"2026-12-20 10:42","n":"4203.jpg","j":"1152","lo":127.619913,"k":1,"ua":"","la":35.504537,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 유곡리 1152"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_104250.jpg","t":"2026-12-20 10:42","n":"4250.jpg","j":"948","lo":127.620293,"k":1,"ua":"","la":35.505275,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 유곡리 948"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_104310.jpg","t":"2026-12-20 10:43","n":"4310.jpg","j":"948","lo":127.620301,"k":1,"ua":"","la":35.505271,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 유곡리 948"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_104325.jpg","t":"2026-12-20 10:43","n":"4325.jpg","j":"948","lo":127.620301,"k":1,"ua":"","la":35.505271,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 유곡리 948"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_104546.jpg","t":"2026-12-20 10:45","n":"4546.jpg","j":"1182","lo":127.625604,"k":1,"ua":"","la":35.501944,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 유곡리 1182"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_104601.jpg","t":"2026-12-20 10:46","n":"4601.jpg","j":"1182","lo":127.625761,"k":1,"ua":"","la":35.501868,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 유곡리 1182"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_104646.jpg","t":"2026-12-20 10:46","n":"4646.jpg","j":"1103","lo":127.627319,"k":1,"ua":"","la":35.500897,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 유곡리 1103"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_104704.jpg","t":"2026-12-20 10:47","n":"4704.jpg","j":"1103","lo":127.627319,"k":1,"ua":"","la":35.500897,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 유곡리 1103"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_104720.jpg","t":"2026-12-20 10:47","n":"4720.jpg","j":"1103","lo":127.628426,"k":1,"ua":"","la":35.500053,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 유곡리 1103"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_104748.jpg","t":"2026-12-20 10:47","n":"4748.jpg","j":"1103","lo":127.629472,"k":1,"ua":"","la":35.499249,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 유곡리 1103"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_105211.jpg","t":"2026-12-20 10:52","n":"5211.jpg","j":"산 3","lo":127.614217,"k":1,"ua":"","la":35.489189,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 자래리 산 3"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_105238.jpg","t":"2026-12-20 10:52","n":"5238.jpg","j":"746","lo":127.613151,"k":1,"ua":"","la":35.489632,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 자래리 746"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_105312.jpg","t":"2026-12-20 10:53","n":"5312.jpg","j":"746","lo":127.611955,"k":1,"ua":"","la":35.490156,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 자래리 746"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_105331.jpg","t":"2026-12-20 10:53","n":"5331.jpg","j":"746","lo":127.611469,"k":1,"ua":"","la":35.49014,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 자래리 746"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_105410.jpg","t":"2026-12-20 10:54","n":"5410.jpg","j":"745","lo":127.609834,"k":1,"ua":"","la":35.490389,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 자래리 745"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_105433.jpg","t":"2026-12-20 10:54","n":"5433.jpg","j":"575-20","lo":127.608938,"k":1,"ua":"","la":35.490548,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 자래리 575-20"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_105448.jpg","t":"2026-12-20 10:54","n":"5448.jpg","j":"742","lo":127.608603,"k":1,"ua":"","la":35.49073,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 자래리 742"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_105527.jpg","t":"2026-12-20 10:55","n":"5527.jpg","j":"994","lo":127.607063,"k":1,"ua":"","la":35.49054,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 건지리 994"},{"u":"https://raw.githubusercontent.com/dlrj0/straw-return-photos-gps/main/20261220_105535.jpg","t":"2026-12-20 10:55","n":"5535.jpg","j":"994","lo":127.607084,"k":1,"ua":"","la":35.49052,"g":0,"r":0,"a":"전북특별자치도 남원시 인월면 건지리 994"}],"jskey":"3cee8237a39ce9a6fd5e6679220f48ba","pf":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"xl":"excel.xlsx","roots":["straw-return-photos-gps-main"]};
+function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function $(id) { return document.getElementById(id); }
+
+var started = false;
+var map, ring;
+var pos = [];           // 사진별 좌표(LatLng)
+var pinOvs = [];        // 화면에 그린 핀(점/묶음)
+var labelOvs = [];      // 지번 글자
+var curList = [];       // 겹친 점 목록
+var onlyNone = false;   // true면 이름 없는 사진만 보임
+var onlyNear = false;   // true면 가까운 지번으로 표시한 사진만 보임
+var nearIdx = [];       // 가까운 지번(근사 위치)으로 표시한 사진 번호
+var nearCur = -1;
+var showPhotos = true;
+var showLabels = true;
+var noneIdx = [];       // 이름에 주소가 없는 사진 번호(촬영 시각 순)
+var noneCur = -1;
+var GR = 14;            // 이 거리(화면 픽셀) 안에 있는 사진은 한 핀으로 묶음 (멀리서나 가까이서나 같은 규칙)
+
+// ---- 카카오 지도 불러오기 (키/도메인이 틀리면 안내 상자를 보여줌) ----
+function showErr() {
+  if (started) { return; }
+  var e = $('err');
+  e.style.display = 'block';
+  e.innerHTML = '<b>카카오 지도를 불러오지 못했습니다.</b><ol style="margin:6px 0;padding-left:20px">' +
+    '<li>저장된 키가 <b>JavaScript 키</b>인지 확인 (REST API 키는 안 됩니다)</li>' +
+    '<li>카카오 개발자 사이트 [플랫폼 키] &gt; JavaScript 키 &gt; [JavaScript SDK 도메인]에 <code>http://localhost:8765</code> 등록</li>' +
+    '<li>[카카오맵] &gt; [사용 설정]이 ON인지</li><li>인터넷 연결</li></ol>' +
+    '<button type="button" onclick="return resetKey();">저장된 JavaScript 키 지우기</button> <span id="errmsg" style="font-size:12px"></span>';
+}
+function resetKey() {
+  fetch('/resetkey', { method: 'POST', body: JSON.stringify({ token: D.token }) })
+    .then(function (r) { return r.json(); })
+    .then(function (res) { $('errmsg').textContent = res.ok ? '지웠습니다. PowerShell 창에서 Enter로 닫고 다시 실행하면 키를 새로 묻습니다.' : res.msg; })
+    .catch(function () { $('errmsg').textContent = '실패: PowerShell 창이 닫혔는지 확인하세요.'; });
+  return false;
+}
+var sdk = document.createElement('script');
+sdk.src = 'https://dapi.kakao.com/v2/maps/sdk.js?appkey=' + encodeURIComponent(D.jskey) + '&autoload=false&libraries=services';
+sdk.onload = function () {
+  if (window.kakao && kakao.maps && kakao.maps.load) { kakao.maps.load(startMap); } else { showErr(); }
+};
+sdk.onerror = showErr;
+document.head.appendChild(sdk);
+setTimeout(showErr, 10000);
+
+// ---- 핀 그리기: 가까운 사진은 한 핀으로 묶음. 모양은 항상 같음 ----
+//  초록 = 묶음 전부 '이름의 주소'로 찾은 위치, 빨강 = GPS 사진(이름에 주소 있음), 파랑 = 이름에 주소 없는 GPS 사진이 하나라도 있음, 숫자 = 사진 장수(1장이면 숫자 없음)
+function byTime(x, y) { return D.photos[x].t < D.photos[y].t ? -1 : (D.photos[x].t > D.photos[y].t ? 1 : 0); }
+function pinSize(g) { return 18; }
+function findGroup(cells, pt) {
+  var cx = Math.floor(pt.x / GR), cy = Math.floor(pt.y / GR);
+  for (var a = -1; a <= 1; a++) {
+    for (var b = -1; b <= 1; b++) {
+      var arr = cells[(cx + a) + ',' + (cy + b)];
+      if (!arr) { continue; }
+      for (var k = 0; k < arr.length; k++) {
+        var dx = arr[k].x - pt.x, dy = arr[k].y - pt.y;
+        if (dx * dx + dy * dy <= GR * GR) { return arr[k]; }
+      }
+    }
+  }
+  return null;
+}
+function bestJibun(g) {
+  var cnt = {}, best = '', bc = 0;
+  g.m.forEach(function (i) { var j = D.photos[i].j; if (j) { cnt[j] = (cnt[j] || 0) + 1; if (cnt[j] > bc) { bc = cnt[j]; best = j; } } });
+  return best;
+}
+// 핀 재사용: 같은 핀은 지도에 그대로 두고, 바뀐 것만 만들고 지움
+var poolPin = {}, newPin = {}, poolLab = {}, newLab = {}, poolJ = {}, newJ = {};
+function place(prev, next, sig, create) {
+  while (next[sig]) { sig += '+'; }
+  var o = prev[sig];
+  if (o) { delete prev[sig]; } else { o = create(); }
+  if (!o.getMap()) { o.setMap(map); }
+  next[sig] = o;
+  return o;
+}
+function drop(prev) { Object.keys(prev).forEach(function (k) { prev[k].setMap(null); }); }
+function drawPin(g) {
+  var size = pinSize(g), el = document.createElement('div');
+  el.className = 'pin';
+  el._ids = g.m; applySel(el);
+  el.style.cssText = 'width:' + size + 'px;height:' + size + 'px;';
+  var fi = D.pf[g.m[0]];
+  g.m.forEach(function (i) { pinOff[i] = fi * 0.6 * size; });
+  if (g.m.length > 1) { el.textContent = String(g.m.length); }
+  shape(el, fi, g.near ? 'ap' : (g.ng === g.m.length ? 'nm' : (g.none ? 'nn' : '')));
+  var ov = $('xl_show') && $('xl_show').checked && xlItems.some(function (it) { return xlDist(it.ll, g.ll) < 1; });
+  el._g = g; el._at = g.ll.toString();
+  el.addEventListener('click', function (e) { e.stopPropagation(); onPin(el._g); });
+  var sig = [el.style.cssText, el.textContent, g.m.join(), ov].join('|');
+  var o = place(poolPin, newPin, sig, function () { var c = new kakao.maps.CustomOverlay({ position: g.ll, content: el, xAnchor: 0.5 - (ov ? 0.55 : fi * 0.6), yAnchor: ov ? 0.2 : 0.5, zIndex: (g.none || g.near) ? 3 : 2, clickable: true }); c._el = el; return c; });
+  o._el._g = g; applySel(o._el);
+  pinOvs.push(o);
+}
+// 화면에 보이는 사진을 묶어서 핀과 지번 글자를 다시 그림 (지도 이동/확대, 필터, 이름 변경 때마다)
+function refreshView() {
+  pinOvs = []; labelOvs = []; newPin = {}; newLab = {};
+  var proj = map.getProjection(), bnd = map.getBounds(), sw = bnd.getSouthWest(), ne = bnd.getNorthEast();
+  var dl = (ne.getLat() - sw.getLat()) * 0.3, dg = (ne.getLng() - sw.getLng()) * 0.3;
+  var lo0 = sw.getLng() - dg, lo1 = ne.getLng() + dg, la0 = sw.getLat() - dl, la1 = ne.getLat() + dl;
+  var groups = [], cells = {};
+  GR = map.getLevel() >= 6 ? 40 : (map.getLevel() >= 4 ? 26 : 14);
+  D.photos.forEach(function (p, i) {
+    if (onlyNone && p.r) { return; }
+    if (onlyNear && p.g !== 2) { return; }
+    if (jmode && p.jll) { return; }
+    if (fdOff[D.pf[i]]) { return; }
+    if (p.la < la0 || p.la > la1 || p.lo < lo0 || p.lo > lo1) { return; }
+    var pt = proj.containerPointFromCoords(pos[i]), o0 = proj.containerPointFromCoords(pos[0]);
+    pt = { x: pt.x - o0.x, y: pt.y - o0.y };
+    var fi = D.pf[i], fc = (cells[fi] = cells[fi] || {});
+    var g = findGroup(fc, pt);
+    if (!g) {
+      g = { x: pt.x, y: pt.y, m: [], sla: 0, slo: 0, minx: pt.x, maxx: pt.x, miny: pt.y, maxy: pt.y, none: false, near: false, ng: 0 };
+      groups.push(g);
+      var key = Math.floor(pt.x / GR) + ',' + Math.floor(pt.y / GR);
+      (fc[key] = fc[key] || []).push(g);
+    }
+    g.m.push(i); g.sla += p.la; g.slo += p.lo;
+    if (pt.x < g.minx) { g.minx = pt.x; } if (pt.x > g.maxx) { g.maxx = pt.x; }
+    if (pt.y < g.miny) { g.miny = pt.y; } if (pt.y > g.maxy) { g.maxy = pt.y; }
+    if (!p.r) { g.none = true; }
+    if (p.g) { g.ng++; }
+    if (p.g === 2) { g.near = true; }
+  });
+  groups.forEach(function (g) {
+    g.ll = new kakao.maps.LatLng(g.sla / g.m.length, g.slo / g.m.length);
+    g.ext = Math.max(g.maxx - g.minx, g.maxy - g.miny);
+    if (showPhotos) { drawPin(g); }
+  });
+  drop(poolPin); poolPin = newPin;
+  if (!showLabels || map.getLevel() > 4) { drop(poolLab); poolLab = {}; return; }
+  // 지번 글자: 사진이 많은 핀부터, 이미 놓인 글자와 겹치면 건너뜀 (확대하면 나타남)
+  var placed = [];
+  groups.slice().sort(function (a, b) { return b.m.length - a.m.length; }).forEach(function (g) {
+    var best = coordMode ? D.photos[g.m[0]].la.toFixed(6) + ', ' + D.photos[g.m[0]].lo.toFixed(6) : bestJibun(g);
+    if (!best) { return; }
+    var plain = best + (g.m.length > 1 ? ' (' + g.m.length + ')' : '');
+    var w = plain.length * 7 + 14, h = 18, r = pinSize(g) / 2 + 2;
+    var pt = proj.containerPointFromCoords(g.ll);
+    var box = { l: pt.x - w / 2, r: pt.x + w / 2, t: pt.y - r - h, b: pt.y - r };
+    var txt = esc(best) + (g.m.length > 1 ? ' <i>(' + g.m.length + ')</i>' : '');
+    var o = place(poolLab, newLab, txt + '|' + g.ll.toString() + '|' + r, function () { return new kakao.maps.CustomOverlay({ position: g.ll, content: '<div class="jb" data-at="' + g.ll.toString() + '" style="padding-bottom:' + Math.round(r) + 'px"><span>' + txt + '</span></div>', xAnchor: 0.5, yAnchor: 1, zIndex: 5 }); });
+    labelOvs.push(o);
+  });
+  drop(poolLab); poolLab = newLab;
+}
+
+// ---- 사진 상세 (오른쪽 상자) ----
+// 입력칸에 미리 넣어 둘 주소: 이 사진의 주소, 없으면 가장 가까운 사진의 주소에서 지번만 뺀 것
+function suggestAddr(i) {
+  var p = D.photos[i];
+  if (p.a) { return p.a; }
+  var best = null, bd = 1e9;
+  D.photos.forEach(function (q, j) {
+    if (j === i || !q.a) { return; }
+    var d = Math.pow(q.la - p.la, 2) + Math.pow(q.lo - p.lo, 2);
+    if (d < bd) { bd = d; best = q; }
+  });
+  return best ? best.a.replace(/(산\s*)?\d+(-\d+)?$/, '') : '';
+}
+function rnKey(e, i) { e.stopPropagation(); if (e.key === 'Enter') { return doRename(i); } return true; }
+function doRename(i) {
+  var el = $('rn'), msg = $('rnmsg');
+  var addr = el.value.trim().replace(/^[^가-힣]*닫기\s*/, '');
+  if (!addr) { msg.style.color = '#c62828'; msg.textContent = '주소를 입력하세요.'; return false; }
+  msg.style.color = '#555'; msg.textContent = '바꾸는 중...';
+  fetch('/rename', { method: 'POST', body: JSON.stringify({ token: D.token, i: i, addr: addr, coord: $('rn_c') ? $('rn_c').checked : true }) })
+    .then(function (r) { return r.json(); })
+    .then(function (res) {
+      if (!res.ok) { msg.style.color = '#c62828'; msg.textContent = res.msg; return; }
+      var p = D.photos[i];
+      var wasNone = !p.r;
+      var pp = noneIdx.indexOf(i);
+      p.n = res.name; p.a = res.addr; p.j = res.jibun; p.done = true; p.r = 1;
+      (res.others || []).forEach(function (o) { var q = D.photos[o.i]; q.n = o.name; q.a = o.addr; q.j = o.jibun; q.r = 1; });
+      collectNone();
+      if (wasNone && pp >= 0) { noneCur = pp - 1; }
+      if (!noneIdx.length && onlyNone) { onlyNone = false; $('nm_only').checked = false; }
+      refreshView();
+      refreshNone();
+      showDetail(i, curList.length > 1);
+    })
+    .catch(function () { msg.style.color = '#c62828'; msg.textContent = '실패: PowerShell 창이 닫혔는지 확인하세요.'; });
+  return false;
+}
+function detailHtml(i, back) {
+  var p = D.photos[i];
+  var c = p.la.toFixed(6) + ', ' + p.lo.toFixed(6);
+  var kakao_url = 'https://map.kakao.com/link/map/' + encodeURIComponent('사진') + ',' + p.la + ',' + p.lo;
+  var rn = '<details' + (p.r ? '' : ' open') + ' style="margin-top:6px"><summary style="cursor:pointer">이름 직접 바꾸기</summary>' +
+    '<div style="margin-top:4px">주소를 지번까지 입력:<br>' +
+    '<input id="rn" type="text" value="' + esc(suggestAddr(i)) + '" style="width:100%;box-sizing:border-box" onkeydown="return rnKey(event,' + i + ');">' +
+    '<label style="display:block;margin-top:4px"><input type="checkbox" id="rn_c" checked> 이름에 좌표도 넣기</label>' +
+    '<button type="button" onclick="return doRename(' + i + ');" style="margin-top:4px">이름 바꾸기</button> <span id="rnmsg" style="font-size:12px"></span></div></details>';
+  var geoNote = '';
+  if (p.g) {
+    rn = '<div style="margin-top:6px;color:#555;font-size:12px">이 사진의 위치는 파일 이름의 주소에서 찾은 것입니다. 위치를 바꾸려면 파일 이름의 주소를 고친 뒤 지도를 다시 여세요.</div>';
+    geoNote = (p.g === 2) ? '<div style="color:#e65100;font-weight:bold">⚠ 가까운 지번 위치로 표시 (근사)</div>' +
+      '<div style="color:#e65100">파일 이름의 지번을 카카오에서 찾지 못했습니다(지번 말소·합필 등). <b>' + esc(p.ua) + '</b> 위치로 대신 표시했으니 실제 위치와 다를 수 있습니다. 지적편집도로 확인하세요.</div>' :
+      '<div style="color:#2e7d32;font-weight:bold">파일 이름의 주소로 찾은 위치 (실제 촬영 위치와 다를 수 있음)</div>' +
+      (p.k > 1 ? '<div style="color:#e65100">같은 주소 후보가 ' + p.k + '곳입니다. 첫 번째를 썼으니 맞는지 확인하세요.</div>' : '');
+  }
+  return '<div class="pop"><a href="#" onclick="return closeDetail();" style="float:right;margin:0">✕ 닫기</a>' +
+    (back ? '<a href="#" onclick="return showList();">&larr; 목록으로</a><br>' : '') +
+    (p.done ? '<div style="color:#2e7d32;font-weight:bold">✔ 이름을 바꿨습니다</div>' : '') +
+    (!p.r ? '<div style="color:#1565c0;font-weight:bold">이름에 주소가 없는 사진</div>' : '') + geoNote +
+    '<b>' + esc(p.n) + '</b>' + (p.a ? esc(p.a) + '<br>' : '') + c + '<br>' + photoInfo(i) +
+    '<img src="' + esc(p.u) + '" loading="lazy" style="max-width:270px;max-height:200px;display:block;margin:4px 0">' +
+    '<a href="' + esc(p.u) + '" target="_blank">사진 크게 보기</a>' +
+    '<a href="https://www.google.com/maps?q=' + p.la + ',' + p.lo + '" target="_blank">구글맵에서 보기</a>' +
+    '<a href="' + kakao_url + '" target="_blank">카카오맵에서 보기</a>' + rn + '</div>';
+}
+function listHtml() {
+  var h = '<div class="pop"><a href="#" onclick="return closeDetail();" style="float:right;margin:0">✕ 닫기</a>' +
+    '<b>이 위치의 사진 ' + curList.length + '장</b>(눌러서 선택)' +
+    '<div style="max-height:200px;overflow:auto;margin-top:4px">';
+  curList.forEach(function (i) {
+    var p = D.photos[i];
+    h += '<a href="#" onclick="return showDetail(' + i + ', true);" style="display:block;margin:2px 0">' + esc(p.n) + '</a>';
+  });
+  return h + '</div></div>';
+}
+// 선택 표시: 따로 도형을 얹지 않고 누른 핀 자체에 테두리
+var selI = null, selAddr = null;
+function applySel(el) {
+  var on = (selI !== null && el._ids && el._ids.indexOf(selI) >= 0) || (selAddr !== null && el._addr === selAddr);
+  el.classList.toggle('sel', on);
+}
+function markSel() { Array.prototype.forEach.call(document.querySelectorAll('.pin, .pj, .ov, .xp'), applySel); }
+function selectPhoto(i) { selI = i; selAddr = null; markSel(); }
+function clearSel() { selI = null; selAddr = null; markSel(); }
+function showDetail(i, back) {
+  var d = $('detail');
+  d.innerHTML = detailHtml(i, back);
+  d.style.display = 'block';
+  selectPhoto(i);
+  return false;
+}
+function showList() {
+  var d = $('detail');
+  d.innerHTML = listHtml();
+  d.style.display = 'block';
+  return false;
+}
+function closeDetail() { $('detail').style.display = 'none'; clearSel(); return false; }
+
+// ---- 핀 누르기: 1장이면 상세 / 거의 같은 자리면 목록 / 넓게 흩어진 묶음이면 그 사진들이 보이게 확대 ----
+function onPin(g) {
+  var list = g.m.slice().sort(byTime);
+  if (list.length === 1) { curList = list; showDetail(list[0], false); return; }
+  if (g.ext <= 6 || map.getLevel() <= 1) { curList = list; showList(); selectPhoto(list[0]); return; }
+  var b = new kakao.maps.LatLngBounds();
+  list.forEach(function (i) { b.extend(pos[i]); });
+  map.setBounds(b, 90, 90, 90, 90);
+}
+
+// ---- 이름 없는 사진 찾기 상자 ----
+function collectNone() {
+  noneIdx = [];
+  D.photos.forEach(function (p, i) { if (!p.r) { noneIdx.push(i); } });
+  noneIdx.sort(function (x, y) { var a = D.photos[x].t, b = D.photos[y].t; return a < b ? -1 : (a > b ? 1 : 0); });
+}
+function openPhoto(i) {
+  if (map.getLevel() > 3) { map.setLevel(3); }
+  map.setCenter(pos[i]);
+  curList = [i];
+  showDetail(i, false);
+  refreshNone();
+}
+function goNone(step) {
+  if (!noneIdx.length) { return; }
+  if (noneCur < 0) { noneCur = step > 0 ? 0 : noneIdx.length - 1; }
+  else { noneCur = (noneCur + step + noneIdx.length) % noneIdx.length; }
+  openPhoto(noneIdx[noneCur]);
+}
+function openNone(i) { noneCur = noneIdx.indexOf(i); openPhoto(i); return false; }
+function refreshNone() {
+  var t = $('nm_t'), ps = $('nm_pos'), ls = $('nm_list');
+  t.innerHTML = noneIdx.length ? '이름에 주소 없는 사진 <b style="color:#1565c0">' + noneIdx.length + '</b>장' : '<span style="color:#2e7d32">이름 없는 사진 없음 ✔</span>';
+  ps.textContent = (noneIdx.length && noneCur >= 0) ? (noneCur + 1) + ' / ' + noneIdx.length : '';
+  var h = '';
+  noneIdx.forEach(function (i) { var p = D.photos[i]; h += '<a href="#" onclick="return openNone(' + i + ');" style="display:block;margin:2px 0">' + esc(p.n) + '</a>'; });
+  ls.innerHTML = h;
+  $('nm_only').disabled = !noneIdx.length;
+}
+
+// ---- 가까운 지번(근사 위치)으로 표시한 사진 찾기 / 못 올린 사진 목록 ----
+function collectNear() {
+  nearIdx = [];
+  D.photos.forEach(function (p, i) { if (p.g === 2) { nearIdx.push(i); } });
+}
+function goNear(step) {
+  if (!nearIdx.length) { return; }
+  if (nearCur < 0) { nearCur = step > 0 ? 0 : nearIdx.length - 1; }
+  else { nearCur = (nearCur + step + nearIdx.length) % nearIdx.length; }
+  openPhoto(nearIdx[nearCur]);
+}
+function openNear(i) { nearCur = nearIdx.indexOf(i); openPhoto(i); return false; }
+function refreshNear() {
+  var box = $('nr_box');
+  if (!nearIdx.length) { box.style.display = 'none'; return; }
+  box.style.display = 'block';
+  $('nr_t').innerHTML = '가까운 지번으로 표시한 사진 <b style="color:#e65100">' + nearIdx.length + '</b>장 (주황 점)';
+  $('nr_pos').textContent = nearCur >= 0 ? (nearCur + 1) + ' / ' + nearIdx.length : '';
+  var h = '';
+  nearIdx.forEach(function (i) { var p = D.photos[i]; h += '<a href="#" onclick="return openNear(' + i + ');" style="display:block;margin:2px 0">' + esc(p.a) + ' → ' + esc(p.ua) + '</a>'; });
+  $('nr_list').innerHTML = h;
+}
+function renderUnplaced() {
+  var box = $('up_box'), u = D.unplaced || [];
+  if (!u.length) { box.style.display = 'none'; return; }
+  box.style.display = 'block';
+  $('up_t').textContent = '지도에 못 올린 사진 ' + (D.skipped || u.length) + '장 (눌러서 이유 보기)';
+  var h = '';
+  u.forEach(function (x) { h += '<div style="margin:4px 0;word-break:break-all">' + esc(x.n) + '<br><span style="color:#c62828">' + esc(x.w) + '</span></div>'; });
+  if ((D.skipped || 0) > u.length) { h += '<div>... 외 ' + (D.skipped - u.length) + '장 (사진 폴더의 사진위치목록.csv 참고)</div>'; }
+  $('up_list').innerHTML = h;
+}
+
+// ---- 지도 시작 (카카오 SDK가 준비된 뒤 한 번 실행) ----
+function startMap() {
+  started = true;
+  $('err').style.display = 'none';
+  pos = D.photos.map(function (p) { return new kakao.maps.LatLng(p.la, p.lo); });
+  map = new kakao.maps.Map($('map'), { center: pos[0], level: 4 });
+  map.addControl(new kakao.maps.ZoomControl(), kakao.maps.ControlPosition.BOTTOMRIGHT);
+  ring = new kakao.maps.CustomOverlay({ content: '<div class="ring"></div>', xAnchor: 0.5, yAnchor: 0.5, zIndex: 20 });
+
+  // 사진이 한 장이면 그 자리로, 여러 장이면 전체가 보이게
+  if (pos.length === 1) { map.setLevel(3); map.setCenter(pos[0]); }
+  else {
+    var b = new kakao.maps.LatLngBounds();
+    pos.forEach(function (ll) { b.extend(ll); });
+    map.setBounds(b, 70, 70, 70, 70);
+  }
+
+  kakao.maps.event.addListener(map, 'idle', refreshView);
+
+  // 지도 종류 / 지적편집도 / 지번 / 사진 위치
+  var mts = document.getElementsByName('mt');
+  for (var k = 0; k < mts.length; k++) {
+    mts[k].onchange = function () {
+      map.setMapTypeId(this.value === 'sky' ? kakao.maps.MapTypeId.HYBRID : kakao.maps.MapTypeId.ROADMAP);
+    };
+  }
+  $('ly_dist').onchange = function () {
+    if (this.checked) { map.addOverlayMapTypeId(kakao.maps.MapTypeId.USE_DISTRICT); }
+    else { map.removeOverlayMapTypeId(kakao.maps.MapTypeId.USE_DISTRICT); }
+  };
+  $('ly_lab').onchange = function () { showLabels = this.checked; refreshView(); };
+  $('ly_ph').onchange = function () { showPhotos = this.checked; refreshView(); };
+
+  $('nm_only').onchange = function () { onlyNone = this.checked; if (this.checked) { onlyNear = false; $('nr_only').checked = false; } refreshView(); };
+  $('nr_only').onchange = function () { onlyNear = this.checked; if (this.checked) { onlyNone = false; $('nm_only').checked = false; } refreshView(); };
+  $('nr_prev').onclick = function () { goNear(-1); };
+  $('nr_next').onclick = function () { goNear(1); };
+  $('nm_prev').onclick = function () { goNone(-1); };
+  $('nm_next').onclick = function () { goNone(1); };
+  collectNone();
+  refreshNone();
+  collectNear();
+  refreshNear();
+  renderUnplaced();
+  refreshView();
+  xlInit();
+}
+
+$('info').innerHTML = '사진 <b>' + D.photos.length + '</b>장' + (D.skipped ? ' (위치 모름 ' + D.skipped + '장 제외)' : '');
+</script>
+<style>
+  #info { max-height: calc(100vh - 165px); overflow: auto; }
+  #xl { margin-top: 8px; border-top: 1px solid #ccc; padding-top: 8px; max-height: 40vh; overflow: auto; font-size: 12px; display: none; }
+  #xl label { display: flex; justify-content: space-between; margin-top: 4px; gap: 6px; }
+  #xl select, #xl input[type=number] { width: 165px; }
+  #xl button { margin-top: 6px; width: 100%; }
+  .xp { width: 14px; height: 19px; cursor: pointer; }
+  .pj { width: 14px; height: 14px; box-sizing: border-box; border: 3px solid #1565c0; background: #fff; box-shadow: 0 0 2px #000; cursor: pointer; }
+  .ov { width: 24px; height: 24px; box-sizing: border-box; border: 4px solid #8e24aa; border-radius: 50%; background: #ffd600; color: #000; font: bold 13px/16px sans-serif; text-align: center; box-shadow: 0 0 0 2px #000; cursor: pointer; }
+  .xlab { margin-top: 2px; white-space: nowrap; background: #f3e5f5; border: 1px solid #8e24aa; border-radius: 3px; padding: 0 4px; font: bold 11px sans-serif; color: #4a148c; pointer-events: none; }
+  .xlab.both { margin-top: 17px; background: #ffd600; border-color: #000; color: #000; }
+  .xp i { display: block; width: 12px; height: 12px; margin: 1px; background: #8e24aa; border: 1.5px solid #fff; box-sizing: border-box; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); box-shadow: 0 0 2px #000; }
+  .pin.sel, .pj.sel, .ov.sel, .xp.sel i { box-shadow: 0 0 0 3px #ffea00, 0 0 0 5px #000; opacity: 1; }
+  #info { width: 250px; font-size: 12px; }
+  #xl_cols > label { align-items: center; } #xl_cols select, #xl_cols input[type=number] { flex: none; }
+  #info.fold > *:not(#ui_bar) { display: none !important; }
+  #info select, #info input[type=number] { width: 130px !important; }
+  #fd_path { width: 150px !important; }
+  .pj { width: 18px; height: 18px; border: 1.5px solid #fff; border-radius: 50%; color: #fff; font: bold 12px/15px sans-serif; text-shadow: 0 0 2px #000; text-align: center; }
+  .xp { width: 18px; height: 24px; } .xp i { width: 16px; height: 16px; }
+  .pin { font-size: 12px; text-shadow: 0 0 2px #000; }
+  .pin.near, .pj.near, .xp.near { transform: scale(1.7); }
+  #viewer { display: none; position: fixed; inset: 0; z-index: 3000; background: rgba(0,0,0,.85); align-items: center; justify-content: center; overflow: hidden; }
+  #viewer img { max-width: 90vw; max-height: 88vh; cursor: grab; touch-action: none; }
+  #viewer div { position: absolute; bottom: 14px; }
+</style>
+<div id="xl">
+  <b><span style="color:#8e24aa">&#9679;</span> 엑셀 주소 (보라색 물방울 핀)</b>
+  <input type="file" id="xl_file" accept=".xlsx,.xls,.xlsm,.csv">
+  <div id="xl_opt" style="display:none">
+    <details id="xl_cols" open><summary>열 선택</summary>
+    <label>시트 <select id="xl_sheet"></select></label>
+    <label>제목 행 <input type="number" id="xl_head" min="1"></label>
+    <label>주소(시 면 리) <select id="xl_addr"></select></label>
+    <label>본번 <select id="xl_main"></select></label>
+    <label>부번 <select id="xl_sub"></select></label>
+    <label>산 여부(선택) <select id="xl_san"></select></label>
+    </details>
+    <button id="xl_go">지도에 표시</button>
+    <button id="xl_del">저장한 엑셀 지우기</button>
+  </div>
+  <div id="xl_mode" style="margin-top:4px">사진 핀 위치: <label style="display:inline"><input type="radio" name="pm" checked onchange="setMode(true)"> 지번</label> <label style="display:inline"><input type="radio" name="pm" onchange="setMode(false)"> 좌표</label></div>
+  <div id="rv_msg"></div>
+  <div id="xl_msg"></div>
+  <div id="xl_sum"></div>
+  <div id="xl_info"></div>
+  <div id="xl_fail"></div>
+</div>
+<script>
+var jmode = true, coordMode = false, xlItems = [], xlBook = null, xlRows = [], xlFirst = 0, xlOvs = [], xlRun = 0, xlCache = {};
+function xlInit() {
+  $('info').appendChild($('xl'));
+  $('xl').style.display = 'block';
+  fdInit();
+  uiInit();
+  var s = document.createElement('script');
+  s.src = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
+  s.onerror = function () { $('xl_msg').textContent = '엑셀 읽기 도구를 불러오지 못했습니다. 인터넷 연결을 확인하세요.'; };
+  document.head.appendChild(s);
+  $('xl_file').onchange = function () {
+    var f = this.files[0];
+    if (!f) { return; }
+    var r = new FileReader();
+    r.onload = function () {
+      try {
+        if (/\.csv$/i.test(f.name)) {
+          var t;
+          try { t = new TextDecoder('utf-8', { fatal: true }).decode(r.result); } catch (e) { t = new TextDecoder('euc-kr').decode(r.result); }
+          xlBook = XLSX.read(t, { type: 'string', raw: true });
+        } else { xlBook = XLSX.read(r.result, { type: 'array' }); }
+        xlClear(); xlForget();
+        $('xl_sheet').innerHTML = xlBook.SheetNames.map(function (n) { return '<option>' + esc(n) + '</option>'; }).join('');
+        $('xl_opt').style.display = 'block';
+        xlSheet();
+      } catch (e) { $('xl_msg').textContent = '파일을 읽지 못했습니다: ' + e.message; }
+    };
+    r.readAsArrayBuffer(f);
+  };
+  $('xl_sheet').onchange = xlSheet;
+  $('xl_head').onchange = xlColumns;
+  $('xl_go').onclick = xlStart;
+  $('xl_del').onclick = function () { xlForget(); xlClear(); xlRows = []; $('xl_file').value = ''; $('xl_opt').style.display = 'none'; refreshView(); };
+  kakao.maps.event.addListener(map, 'idle', drawJ);
+  $('ly_ph').addEventListener('change', drawJ);
+  fetch('geocache.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).catch(function () { return {}; }).then(function (c) {
+    var j = c.j || {}, x = c.x || {};
+    Object.keys(j).forEach(function (k) { var v = j[k]; jCache[k] = v.length ? new kakao.maps.LatLng(v[0], v[1]) : v; });
+    Object.keys(x).forEach(function (k) { var v = x[k]; xlCache[k] = { ll: new kakao.maps.LatLng(v[0], v[1]), key: v[2], stale: v[3] }; });
+    revStart();
+    xlRestore();
+  });
+}
+// 새로고침해도 남고, 탭을 닫으면 지워짐(sessionStorage)
+var XL_KEY = 'photoMapExcel';
+function xlForget() { try { sessionStorage.removeItem(XL_KEY); } catch (e) { } }
+function xlSave() {
+  var cache = {};
+  Object.keys(xlCache).forEach(function (k) { var c = xlCache[k]; cache[k] = [c.ll.getLat(), c.ll.getLng(), c.key, c.stale]; });
+  try {
+    var sel = $('xl_sheet');
+    sessionStorage.setItem(XL_KEY, JSON.stringify({ rows: xlRows, first: xlFirst, sheet: sel.options[sel.selectedIndex].text, head: $('xl_head').value,
+      cols: ['xl_addr', 'xl_main', 'xl_sub', 'xl_san'].map(function (id) { return $(id).value; }), cache: cache }));
+  } catch (e) { xlForget(); $('rv_msg').textContent = '엑셀이 너무 커서 저장하지 못했습니다. 새로고침하면 다시 올려 주세요.'; }
+}
+function xlRestore() {
+  try {
+    var d = JSON.parse(sessionStorage.getItem(XL_KEY));
+    if (!d) { return; }
+    xlRows = d.rows; xlFirst = d.first;
+    Object.keys(d.cache).forEach(function (k) { var c = d.cache[k]; xlCache[k] = { ll: new kakao.maps.LatLng(c[0], c[1]), key: c[2], stale: c[3] }; });
+    $('xl_sheet').innerHTML = '<option>' + esc(d.sheet) + '</option>';
+    $('xl_head').value = d.head;
+    xlColumns();
+    ['xl_addr', 'xl_main', 'xl_sub', 'xl_san'].forEach(function (id, n) { $(id).value = d.cols[n]; });
+    $('xl_opt').style.display = 'block';
+    xlStart();
+  } catch (e) { xlForget(); }
+}
+function xlClear() {
+  xlRun++;
+  xlOvs.forEach(function (o) { o.setMap(null); });
+  xlOvs = []; xlItems = []; $('xl_sum').textContent = '';
+  drawJ();
+  $('xl_msg').textContent = ''; $('xl_info').innerHTML = ''; $('xl_fail').innerHTML = '';
+}
+function xlSheet() {
+  xlClear();
+  var ws = xlBook.Sheets[xlBook.SheetNames[$('xl_sheet').selectedIndex]];
+  xlRows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '', blankrows: true });
+  xlFirst = ws['!ref'] ? XLSX.utils.decode_range(ws['!ref']).s.r : 0;
+  // 제목 행 추정: 앞 20행 중 '본번'이 있는 행, 없으면 칸이 가장 많이 채워진 행
+  var best = 0, bc = -1;
+  xlRows.slice(0, 20).forEach(function (row, k) {
+    var c = row.filter(function (v) { return String(v).trim() !== ''; }).length;
+    if (/본번/.test(row.join(' '))) { c += 1000; }
+    if (c > bc) { bc = c; best = k; }
+  });
+  $('xl_head').value = best + xlFirst + 1;
+  xlColumns();
+}
+function xlColumns() {
+  var head = xlRows[$('xl_head').value - 1 - xlFirst] || [];
+  function fill(id, re, none) {
+    var html = '<option value="-1">' + none + '</option>', pick = -1;
+    for (var c = 0; c < head.length; c++) {
+      var name = String(head[c]).replace(/\s+/g, ' ').trim();
+      html += '<option value="' + c + '">' + esc(name || (c + 1) + '번째 열') + '</option>';
+      if (pick < 0 && re.test(name.replace(/ /g, ''))) { pick = c; }
+    }
+    $(id).innerHTML = html;
+    $(id).value = String(pick);
+  }
+  fill('xl_addr', /주소|소재지|위치|동리|리명/, '선택하세요');
+  fill('xl_main', /본번|주번/, '선택하세요');
+  fill('xl_sub', /부번/, '없음');
+  fill('xl_san', /^산$|산여부|산구분|대장구분|토지구분/, '없음');
+}
+function xlStart() {
+  var a = +$('xl_addr').value, m = +$('xl_main').value, s = +$('xl_sub').value, san = +$('xl_san').value;
+  xlClear();
+  if (a < 0 || m < 0) { $('xl_msg').textContent = '주소 열과 본번 열을 선택하세요.'; return; }
+  var list = [], byKey = {}, bad = [], total = 0, dup = [];
+  for (var k = $('xl_head').value - xlFirst; k < xlRows.length; k++) {
+    var row = xlRows[k], no = k + xlFirst + 1;
+    var base = String(row[a] || '').replace(/\s+/g, ' ').trim();
+    var mt = String(row[m] || '').replace(/[\s,]/g, '');
+    if (!base && !mt) { continue; }
+    total++;
+    var mm = mt.match(/^(산)?0*([1-9]\d*)(?:-0*(\d+))?(번지)?$/);
+    if (!base || !mm) { bad.push(no + '행: 주소 또는 본번을 확인하세요'); continue; }
+    var st = s < 0 ? '' : String(row[s] || '').replace(/\s/g, '');
+    if (st && !/^\d+$/.test(st)) { bad.push(no + '행: 부번이 숫자가 아닙니다'); continue; }
+    var sub = +(st || mm[3] || 0);
+    var isSan = !!mm[1] || / 산$/.test(base) || (san >= 0 && /^(산|y|2)$/i.test(String(row[san]).trim()));
+    base = base.replace(/ 산$/, '');
+    var addr = base + ' ' + (isSan ? '산 ' : '') + mm[2] + (sub ? '-' + sub : '');
+    if (!byKey[addr]) { byKey[addr] = { addr: addr, place: base.split(' ').pop(), main: +mm[2], sub: sub, san: isSan, rows: [] }; list.push(byKey[addr]); }
+    if (byKey[addr].rows.length) { dup.push(no + '행 = ' + byKey[addr].rows[0] + '행 (' + addr + ')'); }
+    byKey[addr].rows.push(no);
+  }
+  xlSave();
+  $('xl_cols').open = false;
+  var run = xlRun, geo = new kakao.maps.services.Geocoder(), n = 0, ok = 0, bounds = new kakao.maps.LatLngBounds();
+  function done() {
+    xlSave();
+    gcSave();
+    drawJ();
+    $('xl_msg').innerHTML = '완료: 데이터 ' + total + '행 → 서로 다른 지번 ' + list.length + '곳 중 ' + ok + '곳 표시' + (dup.length ? '<details><summary>같은 지번이라 합친 행 ' + dup.length + '건</summary>' + dup.map(esc).join('<br>') + '</details>' : '');
+    xlSummary();
+    if (bad.length) { $('xl_fail').innerHTML = '<b>표시 못 함 ' + bad.length + '건</b><br>' + bad.map(esc).join('<br>'); }
+    if (ok) {
+      pos.forEach(function (ll) { bounds.extend(ll); });
+      map.setBounds(bounds, 70, 70, 70, 70);
+    }
+  }
+  function next() {
+    if (run !== xlRun) { return; }
+    if (n >= list.length) { done(); return; }
+    var it = list[n++];
+    $('xl_msg').textContent = '주소 찾는 중 ' + n + ' / ' + list.length;
+    function show(c) { ok++; it.ll = c.ll; it.key = c.key; it.stale = c.stale; xlItems.push(it); bounds.extend(c.ll); if (ok % 20 === 0) { gcSave(); drawJ(); } }
+    if (xlCache[it.addr]) { show(xlCache[it.addr]); setTimeout(next, 0); return; }
+    geo.addressSearch(it.addr, function (res, status) {
+      if (run !== xlRun) { return; }
+      var hit = null;
+      if (status === kakao.maps.services.Status.OK) {
+        res.forEach(function (d) {
+          var j = d.address;
+          if (!hit && j && +j.main_address_no === it.main && +(j.sub_address_no || 0) === it.sub && (j.mountain_yn === 'Y') === it.san && j.address_name.indexOf(it.place) >= 0) { hit = d; }
+        });
+      }
+      if (hit) { show(xlCache[it.addr] = { ll: new kakao.maps.LatLng(+hit.y, +hit.x), key: jkey(hit.address) }); }
+      else { bad.push(it.rows.join(',') + '행: ' + it.addr + (status === kakao.maps.services.Status.ERROR ? ' (조회 오류)' : ' (일치하는 지번 없음)')); }
+      setTimeout(next, 60);
+    });
+  }
+  next();
+}
+var FD_COL = ['#e53935', '#00897b', '#fb8c00', '#1e88e5', '#6d4c41'], fdOff = {};
+function fdInit() {
+  var box = document.createElement('div');
+  box.style.cssText = 'margin-top:8px;border-top:1px solid #ccc;padding-top:6px';
+  box.innerHTML = '<b>사진 폴더</b>' + D.roots.map(function (r, n) {
+    return '<label style="display:block"><input type="checkbox" data-f="' + n + '" checked> ' + (D.roots.length > 1 ? '<span style="color:' + FD_COL[n % FD_COL.length] + '">&#9679;</span> ' : '') + esc(r) + '</label>';
+  }).join('') + '<input type="text" id="fd_path" placeholder="추가할 폴더 경로 붙여넣기" style="width:220px"> <button id="fd_add">폴더 추가</button><div id="fd_msg"></div>';
+  $('info').appendChild(box);
+  box.addEventListener('change', function (e) {
+    var n = e.target.getAttribute('data-f');
+    if (n === null) { return; }
+    fdOff[n] = !e.target.checked; closeDetail(); refreshView(); drawJ(); xlSummary();
+  });
+  $('fd_add').onclick = function () {
+    var btn = this;
+    btn.disabled = true;
+    $('fd_msg').textContent = '확인 중...';
+    fetch('/addfolder', { method: 'POST', body: JSON.stringify({ token: D.token, path: $('fd_path').value }) })
+      .then(function (r) { return r.json(); })
+      .then(function (res) {
+        if (!res.ok) { btn.disabled = false; $('fd_msg').textContent = res.msg; return; }
+        $('fd_msg').textContent = '사진을 읽는 중입니다. 끝나면 자동으로 새로고침됩니다. (PowerShell 창에서 진행 확인)';
+        (function wait() {
+          setTimeout(function () {
+            fetch('/', { cache: 'no-store' }).then(function (r) { return r.text(); })
+              .then(function (t) { if (t.indexOf(D.token) < 0) { location.reload(); } else { wait(); } })
+              .catch(wait);
+          }, 1500);
+        })();
+      })
+      .catch(function () { btn.disabled = false; $('fd_msg').textContent = '실패: PowerShell 창이 닫혔는지 확인하세요.'; });
+  };
+}
+function shape(el, fi, kind) {
+  var c = FD_COL[fi % FD_COL.length];
+  el.style.background = kind === 'ap' ? '#fff' : (kind === 'nn' ? 'radial-gradient(circle,#fff 0 3px,' + c + ' 4px)' : c);
+  if (kind === 'ap') { el.style.border = '4px solid ' + c; el.style.color = '#000'; el.style.textShadow = 'none'; }
+  if (kind === 'nm') { el.style.borderRadius = '3px'; }
+  if (kind === 'nn' && el.textContent) { el.style.background = c; }
+}
+function uiInit() {
+  var bar = document.createElement('div');
+  bar.id = 'ui_bar';
+  bar.innerHTML = '<a href="#" id="ui_fold" style="float:right">접기</a><label><input type="checkbox" id="ui_all" checked> <b>전체</b></label><br>핀 <label><input type="checkbox" id="ui_pp" checked> 사진</label> <label><input type="checkbox" id="xl_show" checked> 엑셀</label><br>라벨 <label><input type="checkbox" id="ui_pl" checked> 사진</label> <label><input type="checkbox" id="xl_lab" checked> 엑셀</label>' +
+    '<div style="color:#555">색=폴더 · ●GPS · ◉이름에 주소 없음<br>■이름 주소 · ○가까운 지번 · <span style="color:#8e24aa">보라=엑셀</span></div>';
+  $('info').insertBefore(bar, $('info').firstChild);
+  bar.insertBefore($('xl_mode'), bar.lastChild);
+  // 왼쪽 창과 겹치는 오른쪽 위 체크박스는 숨김
+  $('ly_ph').parentNode.style.display = 'none'; $('ly_lab').parentNode.style.display = 'none';
+  function set(id, v) { var e = $(id); if (e.checked !== v) { e.checked = v; e.dispatchEvent(new Event('change')); } }
+  $('ui_pp').onchange = function () { set('ly_ph', this.checked); };
+  $('ui_pl').onchange = function () { set('ly_lab', this.checked); };
+  $('ly_ph').addEventListener('change', function () { $('ui_pp').checked = this.checked; });
+  $('ly_lab').addEventListener('change', function () { $('ui_pl').checked = this.checked; drawJ(); });
+  $('xl_show').onchange = function () { refreshView(); drawJ(); };
+  $('xl_lab').onchange = drawJ;
+  $('ui_all').onchange = function () { var v = this.checked; ['ui_pp', 'ui_pl', 'xl_show', 'xl_lab'].forEach(function (id) { set(id, v); }); };
+  $('ui_fold').onclick = function () {
+    var fold = this.textContent === '접기', box = $('info');
+    box.classList.toggle('fold', fold);
+    this.textContent = fold ? '펼치기' : '접기';
+    return false;
+  };
+  // 마우스에 가장 가까운 핀 하나만 크게
+  var big = null;
+  var last = 0, front = [];
+  document.addEventListener('mousemove', function (e) {
+    if (e.buttons || Date.now() - last < 80) { return; }
+    last = Date.now();
+    var best = null, bd = 28;
+    if (!e.target.closest('.box, #viewer')) {
+      Array.prototype.forEach.call(document.querySelectorAll('.pin, .pj, .xp'), function (el) {
+        var r = el.getBoundingClientRect(), d = Math.hypot(r.left + r.width / 2 - e.clientX, r.top + r.height / 2 - e.clientY);
+        if (d < bd) { bd = d; best = el; }
+      });
+    }
+    // 커지는 핀의 라벨만 맨 위로 (지도를 다시 그린 뒤에도 다시 맞춤)
+    front.forEach(function (w) { w.style.zIndex = w._z; Array.prototype.forEach.call(w.querySelectorAll('.front'), function (f) { f.classList.remove('front'); }); });
+    front = [];
+    if (best) {
+      Array.prototype.forEach.call(document.querySelectorAll('[data-at]'), function (el) {
+        if (el.getAttribute('data-at') !== best._at) { return; }
+        var w = el.parentNode, mark = el.classList.contains('jb') ? el.firstElementChild : el;
+        w._z = w.style.zIndex; w.style.zIndex = 100; mark.classList.add('front'); front.push(w);
+      });
+    }
+    if (best === big) { return; }
+    if (big) { big.classList.remove('near'); if (big.parentNode) { big.parentNode.style.zIndex = big._z; } }
+    big = best;
+    if (big) { big._z = big.parentNode.style.zIndex; big.parentNode.style.zIndex = 50; big.classList.add('near'); }
+  });
+  viewerInit();
+}
+// 사진 크게 보기: 새 탭 대신 팝업 (휠 확대·축소, 끌어서 이동)
+function viewerInit() {
+  var v = document.createElement('div');
+  v.id = 'viewer';
+  v.innerHTML = '<img draggable="false"><div><button data-z="1.3">＋</button> <button data-z="0.77">－</button> <button data-z="0">원래대로</button> <button data-z="x">✕ 닫기</button></div>';
+  document.body.appendChild(v);
+  var im = v.querySelector('img'), z = 1, x = 0, y = 0, drag = null;
+  function show() { im.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + z + ')'; }
+  function zoom(f) { if (f) { var n = Math.min(12, Math.max(0.5, z * f)); x *= n / z; y *= n / z; z = n; } else { z = 1; x = y = 0; } show(); }
+  function close() { v.style.display = 'none'; }
+  $('detail').addEventListener('click', function (e) {
+    var t = e.target.closest('img, a');
+    var u = t && t.getAttribute(t.tagName === 'IMG' ? 'src' : 'href');
+    if (!u || !/\.(jpe?g|png)$/i.test(u)) { return; }
+    e.preventDefault(); e.stopPropagation();
+    im.src = u; v.style.display = 'flex'; zoom(0);
+  }, true);
+  v.addEventListener('wheel', function (e) { e.preventDefault(); zoom(e.deltaY < 0 ? 1.2 : 0.83); }, { passive: false });
+  v.addEventListener('click', function (e) {
+    var f = e.target.getAttribute('data-z');
+    if (f === 'x' || e.target === v) { close(); } else if (f !== null) { zoom(+f); }
+  });
+  im.onpointerdown = function (e) { drag = [e.clientX - x, e.clientY - y]; im.setPointerCapture(e.pointerId); };
+  im.onpointermove = function (e) { if (drag) { x = e.clientX - drag[0]; y = e.clientY - drag[1]; show(); } };
+  im.onpointerup = im.onpointercancel = function () { drag = null; };
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { close(); } });
+}
+var jCache = {}, pinOff = {};
+function gcSave() {
+  var j = {}, x = {};
+  Object.keys(jCache).forEach(function (k) { var v = jCache[k]; j[k] = v.getLat ? [v.getLat(), v.getLng()] : v; });
+  Object.keys(xlCache).forEach(function (k) { var v = xlCache[k]; x[k] = [v.ll.getLat(), v.ll.getLng(), v.key, v.stale]; });
+  fetch('/geocache', { method: 'POST', body: D.token + '\n' + JSON.stringify({ j: j, x: x }) }).catch(function () { });
+}
+function jkey(a) {
+  var t = a.address_name.split(' ').filter(function (x) { return x !== '산'; });
+  t.pop();
+  return t.slice(-2).join(' ') + '|' + a.mountain_yn + '|' + (+a.main_address_no) + '-' + (+(a.sub_address_no || 0));
+}
+// GPS 사진은 좌표의 지번으로, 이름 주소 사진은 같은 위치인지로 비교
+function xlSame(it) {
+  var out = [];
+  D.photos.forEach(function (p, i) { if (!fdOff[D.pf[i]] && (p.g ? (p.g === 1 && xlDist(it.ll, pos[i]) < 1) : p.key === it.key)) { out.push(i); } });
+  return out;
+}
+function xlSummary() {
+  if (!xlItems.length) { return; }
+  var none = xlItems.filter(function (it) { return !xlSame(it).length; });
+  $('xl_sum').innerHTML = '사진 있는 지번 ' + (xlItems.length - none.length) + '곳' + (none.length ? '<details><summary>사진 없는 지번 ' + none.length + '곳</summary>' + none.map(function (it) { return esc(it.rows.join(',') + '행: ' + it.addr); }).join('<br>') + '</details>' : '');
+}
+function photoInfo(i) {
+  var p = D.photos[i];
+  if (p.g) { return ''; }
+  if (!p.ja) { return '좌표의 지번: ' + (p.ja === '' ? '찾지 못함' : '조회 중') + '<br>'; }
+  var m = xlItems.filter(function (it) { return it.key === p.key; })[0];
+  return '<b>좌표의 지번: ' + esc(p.ja) + '</b><br>' + (xlItems.length ? (m ? '엑셀 ' + m.rows.join(', ') + '행과 같은 지번' : '엑셀에 없는 지번') + '<br>' : '');
+}
+function revStart() {
+  var geo = new kakao.maps.services.Geocoder(), list = D.photos.filter(function (p) { return !p.g; }), n = 0, fail = 0, nopin = 0, cache = jCache;
+  function next() {
+    if (n >= list.length) {
+      $('rv_msg').textContent = list.length ? '사진 좌표 → 지번: ' + (list.length - fail) + '장 확인' + (fail ? ', ' + fail + '장 실패' : '') + (nopin ? ', ' + nopin + '장은 지번 위치를 못 찾음' : '') : '';
+      gcSave(); refreshView(); drawJ(); xlSummary(); return;
+    }
+    var p = list[n++], k = p.la.toFixed(6) + ',' + p.lo.toFixed(6);
+    $('rv_msg').textContent = '사진 지번 찾는 중 ' + n + ' / ' + list.length;
+    function set(a) {
+      p.ja = a ? a.address_name : '';
+      if (a) { p.key = jkey(a); var t = a.address_name.split(' '); p.j = t.slice(t[t.length - 2] === '산' ? -3 : -2).join(' '); } else { fail++; }
+      if (n % 20 === 0) { gcSave(); refreshView(); drawJ(); }
+    }
+    function place() {
+      if (!p.key) { setTimeout(next, 60); return; }
+      if (cache[p.key]) { p.jll = cache[p.key]; setTimeout(next, 0); return; }
+      geo.addressSearch(p.ja, function (res, status) {
+        if (status === kakao.maps.services.Status.OK) {
+          res.forEach(function (d) { if (!p.jll && d.address && jkey(d.address) === p.key) { p.jll = cache[p.key] = new kakao.maps.LatLng(+d.y, +d.x); } });
+        }
+        if (!p.jll) { nopin++; }
+        setTimeout(next, 60);
+      });
+    }
+    if (cache[k]) { set(cache[k]); place(); return; }
+    geo.coord2Address(p.lo, p.la, function (res, status) {
+      var a = status === kakao.maps.services.Status.OK && res[0] ? res[0].address : null;
+      if (a) { cache[k] = a; }
+      set(a);
+      place();
+    });
+  }
+  next();
+}
+function xlDist(p, q) {
+  var r = Math.PI / 180, x = (q.getLng() - p.getLng()) * r * Math.cos((p.getLat() + q.getLat()) * r / 2), y = (q.getLat() - p.getLat()) * r;
+  return Math.sqrt(x * x + y * y) * 6371000;
+}
+// 지번 위치 핀: 사진만 / 엑셀만 / 겹침, 그리고 촬영 좌표에서 지번 위치까지 점선
+function setMode(j) { jmode = j; closeDetail(); $('xl_info').innerHTML = ''; refreshView(); drawJ(); }
+function drawJ() {
+  if (!map) { return; }
+  xlOvs = []; newJ = {};
+  var showP = jmode && showPhotos, showX = $('xl_show').checked, near = map.getLevel() <= 4, far = map.getLevel() >= 5, used = {};
+  var b = padded(), proj = map.getProjection(), taken = {};
+  // 겹침 검색용 색인: 매번 모든 사진을 훑지 않도록 한 번만 만듦
+  var byKey = {}, named = [];
+  D.photos.forEach(function (p, i) {
+    if (fdOff[D.pf[i]]) { return; }
+    if (p.g === 1) { named.push(i); } else if (!p.g && p.key) { (byKey[p.key] = byKey[p.key] || []).push(i); }
+  });
+  function rel(ll) { var a = proj.containerPointFromCoords(ll), z = proj.containerPointFromCoords(pos[0]); return { x: a.x - z.x, y: a.y - z.y }; }
+  function padded() {
+    var m = map.getBounds(), sw = m.getSouthWest(), ne = m.getNorthEast(), dl = (ne.getLat() - sw.getLat()) * 0.3, dg = (ne.getLng() - sw.getLng()) * 0.3;
+    return new kakao.maps.LatLngBounds(new kakao.maps.LatLng(sw.getLat() - dl, sw.getLng() - dg), new kakao.maps.LatLng(ne.getLat() + dl, ne.getLng() + dg));
+  }
+  function add(sig, create) { xlOvs.push(place(poolJ, newJ, xlRun + '|' + sig, create)); }
+  function done() { drop(poolJ); poolJ = newJ; }
+  function mark(ll, cls, title, ids, it, fi, n, ov) {
+    var el = document.createElement('div');
+    el.className = cls; el.title = title; el._at = ll.toString();
+    el._ids = cls === 'xp' ? [] : ids; el._addr = it ? it.addr : null; applySel(el);
+    if (cls === 'pj') { if (ids.length > 1) { el.textContent = ids.length; } shape(el, fi, ids.every(function (i) { return !D.photos[i].r; }) ? 'nn' : ''); }
+    if (cls === 'xp') { el.innerHTML = '<i></i>'; }
+    el.addEventListener('click', function (e) { e.stopPropagation(); jInfo(ll, title, ids, it); });
+    var sig = [cls, el.style.cssText, el.textContent, title, ids.join(), it ? it.addr : '', ll.toString(), n, ov].join('|');
+    add(sig, function () { var c = new kakao.maps.CustomOverlay({ position: ll, content: el, xAnchor: ov ? -0.05 : 0.5 - (n || 0) * 0.8, yAnchor: ov ? 0.2 : (cls === 'xp' ? 1 : 0.5), zIndex: ov ? 10 : cls === 'ov' ? 8 : (cls === 'xp' ? 7 : 6), clickable: true }); c._el = el; return c; });
+    applySel(xlOvs[xlOvs.length - 1]._el);
+  }
+  if (showX) {
+    xlItems.forEach(function (it) {
+      var ids = (byKey[it.key] || []).concat(named.filter(function (i) { return xlDist(it.ll, pos[i]) < 1; }));
+      var both = jmode && showPhotos && ids.length > 0;
+      if (both) { used[it.key] = true; }
+      if (!b.contain(it.ll)) { return; }
+      if (far) {
+        var q = rel(it.ll), cell = Math.floor(q.x / 22) + ',' + Math.floor(q.y / 22);
+        if (taken[cell]) { return; }
+        taken[cell] = true;
+      }
+      mark(it.ll, 'xp', it.addr, ids, it);
+      if (both) { var g1 = ids.filter(function (i) { return !D.photos[i].g; }); if (g1.length) { mark(it.ll, 'pj', it.addr, g1, it, D.pf[g1[0]], 0, true); } }
+      if ($('xl_lab').checked && near) {
+        var t = it.place + ' ' + (it.san ? '산 ' : '') + it.main + (it.sub ? '-' + it.sub : '') + (ids.length ? (jmode ? ' · 겹침 ' : ' · 같은 지번 사진 ') + ids.length + '장' : '');
+        add('<div data-at="' + it.ll.toString() + '" class="xlab' + (both ? ' both' : '') + '">' + esc(t) + '</div>' + it.ll.toString(), function () { return new kakao.maps.CustomOverlay({ position: it.ll, content: '<div data-at="' + it.ll.toString() + '" class="xlab' + (both ? ' both' : '') + '">' + esc(t) + '</div>', xAnchor: 0.5, yAnchor: 0, zIndex: 9 }); });
+      }
+    });
+  }
+  if (!showP) { done(); return; }
+  var groups = {};
+  D.photos.forEach(function (p, i) {
+    if (!p.jll || fdOff[D.pf[i]]) { return; }
+    var gk = p.key + '#' + D.pf[i];
+    (groups[gk] = groups[gk] || []).push(i);
+  });
+  var nth = {};
+  if (far) {
+    var cl = {};
+    Object.keys(groups).forEach(function (k) {
+      var ids = groups[k], p = D.photos[ids[0]];
+      if (used[p.key] || !b.contain(p.jll)) { return; }
+      var q = rel(p.jll), ck = D.pf[ids[0]] + ':' + Math.floor(q.x / 40) + ',' + Math.floor(q.y / 40);
+      if (!cl[ck]) { cl[ck] = { ll: p.jll, fi: D.pf[ids[0]], ids: [] }; }
+      cl[ck].ids = cl[ck].ids.concat(ids);
+    });
+    Object.keys(cl).forEach(function (k) { var c = cl[k]; mark(c.ll, 'pj', '사진 ' + c.ids.length + '장', c.ids, null, c.fi, 0); });
+    done(); return;
+  }
+  Object.keys(groups).forEach(function (k) {
+    var p = D.photos[groups[k][0]], fi = D.pf[groups[k][0]];
+    if (used[p.key]) { groups[k].forEach(function (i) { pinOff[i] = 0; }); return; }
+    var n = nth[p.key] || 0; nth[p.key] = n + 1;
+    groups[k].forEach(function (i) { pinOff[i] = n * 0.8 * 14; });
+    if (!b.contain(p.jll)) { return; }
+    mark(p.jll, 'pj', p.ja, groups[k], null, fi, n);
+    if (showLabels && near) {
+      add('<div data-at="' + p.jll.toString() + '" class="xlab" style="margin-top:12px;background:#e3f2fd;border-color:#1565c0;color:#0d47a1">' + esc(p.j) + (groups[k].length > 1 ? ' (' + groups[k].length + ')' : '') + '</div>' + p.jll.toString(), function () { return new kakao.maps.CustomOverlay({ position: p.jll, content: '<div data-at="' + p.jll.toString() + '" class="xlab" style="margin-top:12px;background:#e3f2fd;border-color:#1565c0;color:#0d47a1">' + esc(p.j) + (groups[k].length > 1 ? ' (' + groups[k].length + ')' : '') + '</div>', xAnchor: 0.5, yAnchor: 0, zIndex: 9 }); });
+    }
+  });
+  done();
+}
+function jInfo(ll, title, ids, it) {
+  var d = Math.min.apply(null, pos.map(function (q) { return xlDist(ll, q); }));
+  var head = '<div class="pop" style="border-bottom:1px solid #ccc;padding-bottom:6px;margin-bottom:6px"><b>' + esc(title) + '</b>' +
+    (it ? '엑셀 ' + it.rows.join(', ') + '행' : '엑셀 핀과 겹치지 않는 사진 지번') +
+    '<br>가장 가까운 촬영 좌표까지 약 ' + Math.round(d) + 'm<br>이 지번의 사진 ' + ids.length + '장</div>';
+  var box = $('detail');
+  curList = ids.slice().sort(byTime);
+  if (curList.length === 1) { showDetail(curList[0], false); }
+  else if (curList.length) { showList(); selectPhoto(curList[0]); }
+  else { box.innerHTML = '<div class="pop"><a href="#" onclick="return closeDetail();" style="float:right">✕ 닫기</a></div>'; box.style.display = 'block'; clearSel(); }
+  if (it) { selAddr = it.addr; markSel(); }
+  box.insertAdjacentHTML('afterbegin', head.replace(/<\/div>$/, (it && it.stale ? '<br><b style="color:#e65100">현재 조회 안 됨 (예전 위치). 지적편집도로 확인하세요.</b>' : '') +
+    '<br><button type="button" id="rq_btn">이 지번 다시 조회</button> <span id="rq_msg"></span></div>'));
+  $('rq_btn').onclick = function () { this.disabled = true; $('rq_msg').textContent = '조회 중...'; requery(ll, title, ids, it); };
+}
+// 캐시를 건너뛰고 이 지번만 다시 조회. 새 결과가 없으면 예전 위치를 남기고 표시
+function requery(ll, title, ids, it) {
+  var geo = new kakao.maps.services.Geocoder(), S = kakao.maps.services.Status, lost = 0, error = 0;
+  var list = ids.map(function (i) { return D.photos[i]; }).filter(function (p) { return !p.g; }), n = 0;
+  function find(addr, ok, cb) {
+    geo.addressSearch(addr, function (res, status) {
+      var hit = null;
+      if (status === S.OK) { res.forEach(function (d) { if (!hit && d.address && ok(d.address)) { hit = d; } }); }
+      if (status === S.ERROR) { error++; }
+      cb(hit, status !== S.ERROR);
+    });
+  }
+  function photo() {
+    if (n >= list.length) { finish(); return; }
+    var p = list[n++];
+    geo.coord2Address(p.lo, p.la, function (res, status) {
+      var a = status === S.OK && res[0] ? res[0].address : null;
+      if (!a) { if (status === S.ERROR) { error++; } else { lost++; } setTimeout(photo, 60); return; }
+      var key = jkey(a);
+      find(a.address_name, function (d) { return jkey(d) === key; }, function (hit, answered) {
+        if (hit) {
+          jCache[p.la.toFixed(6) + ',' + p.lo.toFixed(6)] = a;
+          p.ja = a.address_name; p.key = key;
+          var t = a.address_name.split(' '); p.j = t.slice(t[t.length - 2] === '산' ? -3 : -2).join(' ');
+          p.jll = jCache[key] = new kakao.maps.LatLng(+hit.y, +hit.x);
+        } else if (answered) { lost++; }
+        setTimeout(photo, 60);
+      });
+    });
+  }
+  function finish() {
+    xlSave(); gcSave(); refreshView(); drawJ(); xlSummary();
+    var now = it ? it.ll : (list.length && list[0].jll) || ll;
+    jInfo(now, it || !list.length ? title : list[0].ja, it ? xlSame(it) : ids, it);
+    $('rq_msg').textContent = error ? '조회 실패가 있습니다. 잠시 후 다시 눌러 주세요.' : (lost ? '일부는 조회되지 않아 예전 값을 남겼습니다.' : '새로 확인했습니다.');
+  }
+  if (!it) { photo(); return; }
+  var want = it.san ? 'Y' : 'N';
+  find(it.addr, function (j) {
+    return +j.main_address_no === it.main && +(j.sub_address_no || 0) === it.sub && j.mountain_yn === want && j.address_name.indexOf(it.place) >= 0;
+  }, function (hit, answered) {
+    if (hit) { it.ll = new kakao.maps.LatLng(+hit.y, +hit.x); it.key = jkey(hit.address); it.stale = false; }
+    else if (answered) { it.stale = true; }
+    xlCache[it.addr] = { ll: it.ll, key: it.key, stale: it.stale };
+    photo();
+  });
+}
+</script>
+<style>#fd_path, #fd_add, #rq_btn, #detail details { display: none !important; }</style>
+<script>
+gcSave = function () { };
+var revStart0 = revStart;
+revStart = function () { revStart0(); if (D.xl) { setTimeout(loadXl, 0); } };
+function loadXl() {
+  if (!window.XLSX) { setTimeout(loadXl, 300); return; }
+  try { if (sessionStorage.getItem(XL_KEY)) { return; } } catch (e) { }
+  fetch(D.xl).then(function (r) { return r.arrayBuffer(); }).then(function (b) {
+    if (/\.csv$/.test(D.xl)) {
+      var t; try { t = new TextDecoder('utf-8', { fatal: true }).decode(b); } catch (e) { t = new TextDecoder('euc-kr').decode(b); }
+      xlBook = XLSX.read(t, { type: 'string', raw: true });
+    } else { xlBook = XLSX.read(b, { type: 'array' }); }
+    $('xl_sheet').innerHTML = xlBook.SheetNames.map(function (n) { return '<option>' + esc(n) + '</option>'; }).join('');
+    $('xl_opt').style.display = 'block';
+    xlSheet(); xlStart();
+  });
+}
+</script>
+</body>
+</html>
